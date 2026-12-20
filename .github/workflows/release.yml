@@ -64,6 +64,8 @@ jobs:
             throw "CHANGELOG.md section for $version is empty"
           }
           $repo = $env:GITHUB_REPOSITORY
+          $base = "https://github.com/$repo/blob/main/"
+          $text = [regex]::Replace($text, '\]\((?!https?://|#)([^)]+)\)', { param($m) '](' + $base + $m.Groups[1].Value + ')' })
           $footer = "`n---`n**Full Changelog**: https://github.com/$repo/blob/main/CHANGELOG.md"
           $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
           [System.IO.File]::WriteAllText($notesPath, $text + $footer + "`n", [System.Text.UTF8Encoding]::new($false))
