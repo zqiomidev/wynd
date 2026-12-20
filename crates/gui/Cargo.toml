@@ -19,6 +19,7 @@ serde_json = { workspace = true }
 anyhow = { workspace = true }
 chrono = { workspace = true }
 eframe = { workspace = true }
+memmap2 = "0.9"
 
 [build-dependencies]
 embed-resource = "3"

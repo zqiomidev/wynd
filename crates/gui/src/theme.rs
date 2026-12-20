@@ -284,19 +284,33 @@ const CJK_BOLD_CANDIDATES: &[&str] = &[
     "C:/Windows/Fonts/simhei.ttf",
 ];
 
+/// Memory-map a system font as a process-lifetime byte slice.
+///
+/// The previous implementation read `msyh.ttc` + `msyhbd.ttc` (~35 MB) into
+/// anonymous heap and leaked them permanently. File mappings are lazy and
+/// file-backed: only touched font tables occupy working set, and the pages are
+/// reclaimable by Windows instead of counting as private committed memory.
+fn map_font(path: &str) -> Option<&'static [u8]> {
+    let file = std::fs::File::open(path).ok()?;
+    // SAFETY: system font files are not modified while the GUI runs; the
+    // mapping is intentionally leaked so egui can borrow it for 'static.
+    let map = unsafe { memmap2::MmapOptions::new().map(&file).ok()? };
+    let leaked: &'static memmap2::Mmap = Box::leak(Box::new(map));
+    let bytes: &'static [u8] = &leaked[..];
+    Some(bytes)
+}
+
 /// egui ships Latin-only fonts and no weights. Load the real Windows faces:
 /// Segoe UI (+ Semibold), Microsoft YaHei for CJK, Consolas for mono.
 pub fn install_fonts(ctx: &egui::Context) {
-    let read = |p: &str| std::fs::read(p).ok();
-
-    let face_ui = read("C:/Windows/Fonts/segoeui.ttf");
-    let face_sb = read("C:/Windows/Fonts/seguisb.ttf");
-    let face_mono = read("C:/Windows/Fonts/consola.ttf");
+    let face_ui = map_font("C:/Windows/Fonts/segoeui.ttf");
+    let face_sb = map_font("C:/Windows/Fonts/seguisb.ttf");
+    let face_mono = map_font("C:/Windows/Fonts/consola.ttf");
 
     let cjk = CJK_CANDIDATES
         .iter()
-        .find_map(|(p, ui_shift, mono_shift)| read(p).map(|b| (b, *ui_shift, *mono_shift)));
-    let face_cjk_b = CJK_BOLD_CANDIDATES.iter().find_map(|p| read(p));
+        .find_map(|(p, ui_shift, mono_shift)| map_font(p).map(|b| (b, *ui_shift, *mono_shift)));
+    let face_cjk_b = CJK_BOLD_CANDIDATES.iter().find_map(|p| map_font(p));
 
     // A `.ttc` is a font collection; face 0 is the regular/bold YaHei face.
     let mut fonts = FontDefinitions::default();
@@ -304,27 +318,25 @@ pub fn install_fonts(ctx: &egui::Context) {
         if let Some(b) = bytes {
             fonts
                 .font_data
-                .insert(key.to_owned(), FontData::from_owned(b));
+                .insert(key.to_owned(), FontData::from_static(b));
         }
     }
     let cjk_shift = cjk.as_ref().map(|(_, s, _)| *s).unwrap_or(0.0);
     if let Some((bytes, ui_shift, mono_shift)) = cjk {
-        // Both entries need the same ~20MB face; share one static slice so the
-        // font data is not duplicated for the lifetime of the process.
-        let shared: &'static [u8] = Box::leak(bytes.into_boxed_slice());
+        // Both entries borrow the same mapped face; no extra copy is made.
         let tweak = |factor: f32| FontTweak {
             y_offset_factor: factor,
             ..Default::default()
         };
         fonts.font_data.insert(
             "cjk".to_owned(),
-            FontData::from_static(shared).tweak(tweak(ui_shift)),
+            FontData::from_static(bytes).tweak(tweak(ui_shift)),
         );
         // Consolas has a much smaller ascent than any CJK face; CJK glyphs in
         // terminal rows need their own FontData with a different shift.
         fonts.font_data.insert(
             "cjk_mono".to_owned(),
-            FontData::from_static(shared).tweak(tweak(mono_shift)),
+            FontData::from_static(bytes).tweak(tweak(mono_shift)),
         );
     }
     if let Some(b) = face_cjk_b {
@@ -332,7 +344,7 @@ pub fn install_fonts(ctx: &egui::Context) {
         let shift = cjk_shift;
         fonts.font_data.insert(
             "cjk_b".to_owned(),
-            FontData::from_owned(b).tweak(FontTweak {
+            FontData::from_static(b).tweak(FontTweak {
                 y_offset_factor: shift,
                 ..Default::default()
             }),

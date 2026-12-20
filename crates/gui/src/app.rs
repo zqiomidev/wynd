@@ -653,7 +653,10 @@ impl eframe::App for GuiApp {
                         .max_rect(rect)
                         .layout(egui::Layout::top_down(egui::Align::Min)),
                 );
-                page.set_clip_rect(rect);
+                // egui strokes are centred on the rect edge; clipping exactly
+                // at `rect` cut the left half of controls sitting flush on
+                // the page edge (the NIC combo lost its left border).
+                page.set_clip_rect(rect.expand(2.0));
                 match self.page {
                     Page::Run => self.page_run(&mut page, &p),
                     Page::Config => self.page_config(&mut page, &p),

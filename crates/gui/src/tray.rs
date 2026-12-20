@@ -1,5 +1,5 @@
 //! System tray icon (Windows): left click restores the window, right click
-//! opens a menu with 显示主界面 / 关闭主界面 / 退出并结束服务.
+//! opens a compact menu with 显示 / 关闭 / 退出 (退出 stops the daemon too).
 //!
 //! The tray is owned by the GUI process; the daemon stays independent.
 
@@ -122,9 +122,11 @@ impl Tray {
         // the system tray's small-icon size, so 100/150/200% DPI stay crisp.
         let icon = Icon::from_resource(1, None).ok()?;
 
-        let show = MenuItem::with_id("show", "显示主界面", true, None);
-        let hide = MenuItem::with_id("hide", "关闭主界面（服务继续运行）", true, None);
-        let quit = MenuItem::with_id("quit", "退出并结束服务", true, None);
+        let show = MenuItem::with_id("show", "显示", true, None);
+        let hide = MenuItem::with_id("hide", "关闭", true, None);
+        // Short label keeps the native popup menu narrow; still stops the
+        // daemon before exiting (TrayEvent::Quit -> shutdown_daemon).
+        let quit = MenuItem::with_id("quit", "退出", true, None);
         let menu =
             Menu::with_items(&[&show, &hide, &PredefinedMenuItem::separator(), &quit]).ok()?;
 
