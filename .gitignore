@@ -1,0 +1,28 @@
+# Rust build artifacts
+/target
+**/target
+
+# Local runtime data (portable data/ dir if exes are run from the repo root)
+/appdata
+/data
+/share
+*.log
+logs/
+
+# Env / secrets
+.env
+.env.*
+
+# Editor / OS
+.vscode/*
+!.vscode/settings.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Temp exports
+*.tmp
+
+# 成果物目录
+dist/

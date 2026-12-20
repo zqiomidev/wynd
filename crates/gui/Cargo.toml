@@ -1,0 +1,28 @@
+[package]
+name = "wynd_gui"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[[bin]]
+name = "wynd-gui"
+path = "src/main.rs"
+
+[dependencies]
+wynd_core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+eframe = { workspace = true }
+
+[build-dependencies]
+embed-resource = "3"
+
+[target.'cfg(windows)'.dependencies]
+tray-icon = { version = "0.27", default-features = false }
+

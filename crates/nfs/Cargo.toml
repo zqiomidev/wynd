@@ -1,0 +1,19 @@
+[package]
+name = "wynd_nfs"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license = "BSD-3-Clause"
+repository.workspace = true
+homepage.workspace = true
+description = "Vendored nfsserve 0.11.0 (BSD-3-Clause) with client context and Wynd extensions"
+
+[dependencies]
+anyhow = { workspace = true }
+async-trait = "0.1"
+byteorder = "1.4"
+filetime = "0.2"
+num-derive = "0.4"
+num-traits = "0.2"
+tokio = { version = "1", default-features = false, features = ["net", "io-util", "sync", "fs", "rt", "macros"] }
+tracing = "0.1"

@@ -1,0 +1,171 @@
+//! Audit log: bounded in-memory ring buffer + best-effort rotated file output.
+
+use crate::error::Result;
+use crate::types::NfsEvent;
+use std::collections::VecDeque;
+use std::fs::{File, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::Mutex;
+
+pub struct AuditLog {
+    buf: Mutex<VecDeque<NfsEvent>>,
+    cap: AtomicUsize,
+    file: Mutex<Option<File>>,
+    path: Option<PathBuf>,
+    max_bytes: AtomicU64,
+    /// Rotate once per calendar day (in addition to the size limit).
+    daily: AtomicBool,
+}
+
+impl AuditLog {
+    /// In-memory only (useful for tests).
+    pub fn new(cap: usize) -> Self {
+        Self {
+            buf: Mutex::new(VecDeque::with_capacity(cap.min(4096))),
+            cap: AtomicUsize::new(cap),
+            file: Mutex::new(None),
+            path: None,
+            max_bytes: AtomicU64::new(0),
+            daily: AtomicBool::new(false),
+        }
+    }
+
+    /// With rotated file persistence at `path/audit.log`.
+    ///
+    /// `max_bytes == 0` disables size rotation; `daily` additionally rotates
+    /// when the file was last written on an earlier calendar day.
+    pub fn with_file(cap: usize, dir: &Path, max_bytes: u64, daily: bool) -> Result<Self> {
+        std::fs::create_dir_all(dir)?;
+        let path = dir.join("audit.log");
+        let f = OpenOptions::new().create(true).append(true).open(&path)?;
+        Ok(Self {
+            buf: Mutex::new(VecDeque::with_capacity(cap.min(4096))),
+            cap: AtomicUsize::new(cap),
+            file: Mutex::new(Some(f)),
+            path: Some(path),
+            max_bytes: AtomicU64::new(max_bytes),
+            daily: AtomicBool::new(daily),
+        })
+    }
+
+    /// Update retention/rotation policy at runtime (settings are applied
+    /// immediately, without restarting the daemon).
+    pub fn reconfigure(&self, cap: usize, max_bytes: u64, daily: bool) {
+        self.cap.store(cap.max(1), Ordering::Relaxed);
+        self.max_bytes.store(max_bytes, Ordering::Relaxed);
+        self.daily.store(daily, Ordering::Relaxed);
+        let cap = self.cap.load(Ordering::Relaxed);
+        let mut g = self.buf.lock().unwrap();
+        while g.len() > cap {
+            g.pop_front();
+        }
+    }
+
+    /// True when `audit.log` should be rolled over to `audit.log.1` first.
+    fn should_rotate(&self, path: &Path) -> bool {
+        let Ok(meta) = std::fs::metadata(path) else {
+            return false;
+        };
+        let max_bytes = self.max_bytes.load(Ordering::Relaxed);
+        if max_bytes > 0 && meta.len() > max_bytes {
+            return true;
+        }
+        if self.daily.load(Ordering::Relaxed) {
+            if let Ok(modified) = meta.modified() {
+                let stamp: chrono::DateTime<chrono::Local> = modified.into();
+                return stamp.date_naive() != chrono::Local::now().date_naive();
+            }
+        }
+        false
+    }
+
+    pub fn append(&self, ev: NfsEvent) {
+        {
+            let cap = self.cap.load(Ordering::Relaxed).max(1);
+            let mut g = self.buf.lock().unwrap();
+            g.push_back(ev.clone());
+            while g.len() > cap {
+                g.pop_front();
+            }
+        }
+        if let Some(path) = &self.path {
+            // Hold the file lock across rotation *and* the write: checking
+            // `should_rotate` outside the lock lets two concurrent appenders
+            // both rotate, clobbering each other's freshly opened handle.
+            let mut g = self.file.lock().unwrap();
+            if self.should_rotate(path) {
+                let rotated = path.with_extension("log.1");
+                let _ = std::fs::remove_file(&rotated);
+                let _ = std::fs::rename(path, &rotated);
+                if let Ok(f) = OpenOptions::new().create(true).append(true).open(path) {
+                    *g = Some(f);
+                }
+            }
+            if let Some(f) = g.as_mut() {
+                if let Ok(line) = serde_json::to_string(&ev) {
+                    let _ = writeln!(f, "{}", line);
+                    let _ = f.flush();
+                }
+            }
+        }
+    }
+
+    /// Return up to `limit` most-recent events (newest last).
+    pub fn list(&self, limit: usize) -> Vec<NfsEvent> {
+        let g = self.buf.lock().unwrap();
+        let n = g.len().min(limit);
+        g.iter().rev().take(n).rev().cloned().collect()
+    }
+
+    pub fn clear(&self) {
+        self.buf.lock().unwrap().clear();
+    }
+
+    pub fn len(&self) -> usize {
+        self.buf.lock().unwrap().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ev() -> NfsEvent {
+        NfsEvent {
+            ts: 0,
+            client_ip: "10.0.0.2".into(),
+            export_path: "/share".into(),
+            op: "read".into(),
+            result: "ok".into(),
+            chmod: None,
+        }
+    }
+
+    #[test]
+    fn size_rotation_rolls_over_once_over_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = AuditLog::with_file(10, dir.path(), 120, false).unwrap();
+        for _ in 0..40 {
+            log.append(ev());
+        }
+        assert!(dir.path().join("audit.log").exists());
+        assert!(dir.path().join("audit.log.1").exists());
+    }
+
+    #[test]
+    fn never_rotation_keeps_one_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = AuditLog::with_file(10, dir.path(), 0, false).unwrap();
+        for _ in 0..40 {
+            log.append(ev());
+        }
+        assert!(dir.path().join("audit.log").exists());
+        assert!(!dir.path().join("audit.log.1").exists());
+    }
+}

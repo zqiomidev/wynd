@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & publish release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Verify tag matches Cargo version
+        shell: pwsh
+        run: |
+          $meta = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json)
+          $pkg = $meta.packages | Where-Object { $_.name -eq 'wynd_core' } | Select-Object -First 1
+          $version = $pkg.version
+          $expected = "v$version"
+          if ($env:GITHUB_REF_NAME -ne $expected) {
+            throw "Tag $env:GITHUB_REF_NAME does not match Cargo version $expected"
+          }
+          Write-Host "Releasing $expected"
+
+      - name: Gates & package
+        shell: pwsh
+        run: ./scripts/build.ps1 -Package
+
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $meta = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json)
+          $pkg = $meta.packages | Where-Object { $_.name -eq 'wynd_core' } | Select-Object -First 1
+          $name = $meta.metadata.project.name
+          $version = $pkg.version
+          $zip = "dist/$name-$version.zip"
+          $sha = "$zip.sha256"
+          gh release view "$env:GITHUB_REF_NAME" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "$env:GITHUB_REF_NAME" $zip $sha --clobber
+          } else {
+            gh release create "$env:GITHUB_REF_NAME" $zip $sha `
+              --title "$name v$version" `
+              --generate-notes
+          }
