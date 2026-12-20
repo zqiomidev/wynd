@@ -55,6 +55,9 @@ pub struct AppConfig {
     /// Rotation policy for `data/logs/audit.log`.
     #[serde(default)]
     pub log_rotate: LogRotate,
+    /// How many rotated audit logs (`audit.log.1` ... `.N`) to keep.
+    #[serde(default = "default_log_keep_files")]
+    pub log_keep_files: usize,
     /// Loopback port the daemon advertises in `data/ipc.port`.
     #[serde(default = "default_ipc_port")]
     pub ipc_port: u16,
@@ -88,6 +91,11 @@ fn default_ipc_port() -> u16 {
     crate::ipc::IPC_PORT
 }
 
+/// Default number of numbered audit-log backups kept after rotation.
+pub fn default_log_keep_files() -> usize {
+    7
+}
+
 fn default_close_to_tray() -> bool {
     true
 }
@@ -112,6 +120,7 @@ impl Default for AppConfig {
             log_max_lines: 10_000,
             log_max_bytes: 10 * 1024 * 1024,
             log_rotate: LogRotate::Size,
+            log_keep_files: default_log_keep_files(),
             ipc_port: default_ipc_port(),
             close_to_tray: default_close_to_tray(),
             mount_point: default_mount_point(),
@@ -191,6 +200,14 @@ mod tests {
         let c2: AppConfig = serde_json::from_str(&s).unwrap();
         assert_eq!(c2.exports.len(), 1);
         assert_eq!(c2.version, NfsVersion::V3);
+    }
+
+    #[test]
+    fn legacy_config_defaults_log_keep_files() {
+        let mut value = serde_json::to_value(AppConfig::default()).unwrap();
+        value.as_object_mut().unwrap().remove("log_keep_files");
+        let parsed: AppConfig = serde_json::from_value(value).unwrap();
+        assert_eq!(parsed.log_keep_files, default_log_keep_files());
     }
 
     #[test]

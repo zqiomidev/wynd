@@ -43,12 +43,14 @@ pub const BTN_SM_H: f32 = 28.0;
 pub const TERM_BG: Color32 = Color32::from_rgb(0x0c, 0x0c, 0x0c);
 pub const TERM_TEXT: Color32 = Color32::from_rgb(0xd0, 0xd0, 0xd0);
 pub const TERM_TIME: Color32 = Color32::from_rgb(0x8a, 0x8a, 0x8a);
-pub const TERM_INFO: Color32 = Color32::from_rgb(0x6c, 0xb6, 0xff);
-pub const TERM_WARN: Color32 = Color32::from_rgb(0xe8, 0xc5, 0x47);
 pub const TERM_ERR: Color32 = Color32::from_rgb(0xff, 0x8a, 0x8a);
 pub const TERM_OK: Color32 = Color32::from_rgb(0x6c, 0xcb, 0x5f);
 pub const TERM_DIM: Color32 = Color32::from_rgb(0x9d, 0x9d, 0x9d);
 pub const TERM_EMPTY: Color32 = Color32::from_rgb(0x7a, 0x7a, 0x7a);
+pub const TERM_SCROLL_TRACK: Color32 = Color32::from_rgb(0x16, 0x16, 0x16);
+pub const TERM_SCROLL_HANDLE: Color32 = Color32::from_rgb(0x4a, 0x4a, 0x4a);
+pub const TERM_SCROLL_HANDLE_HOVER: Color32 = Color32::from_rgb(0x6a, 0x6a, 0x6a);
+pub const TERM_SCROLL_HANDLE_ACTIVE: Color32 = Color32::from_rgb(0x85, 0x85, 0x85);
 pub const CODE_BRIGHT: Color32 = Color32::from_rgb(0xe6, 0xe6, 0xe6);
 pub const CODE_KW: Color32 = Color32::from_rgb(0x6c, 0xb6, 0xff);
 pub const CODE_OPT: Color32 = Color32::from_rgb(0xb8, 0xb8, 0xb8);
@@ -437,6 +439,15 @@ pub fn apply_style(ctx: &egui::Context, p: &Pal) {
         v.widgets.active.bg_stroke = Stroke::new(1.0_f32, p.text3);
         v.widgets.active.fg_stroke = Stroke::new(1.0_f32, p.text);
         v.widgets.active.rounding = Rounding::same(R_CTL);
+
+        // ComboBox paints its frame from `widgets.open` while the popup is
+        // open; leaving it at egui's default produced a borderless grey field.
+        v.widgets.open.bg_fill = p.card_hover;
+        v.widgets.open.weak_bg_fill = p.card_hover;
+        v.widgets.open.bg_stroke = Stroke::new(1.0_f32, p.accent);
+        v.widgets.open.fg_stroke = Stroke::new(1.0_f32, p.text);
+        v.widgets.open.rounding = Rounding::same(R_CTL);
+        v.widgets.open.expansion = 0.0;
 
         s.spacing.item_spacing = Vec2::new(8.0, 6.0);
         s.spacing.button_padding = Vec2::new(12.0, 5.0);

@@ -8,7 +8,6 @@ use eframe::egui::{
 use wynd_core::mount::{mount_command_line, with_port_options};
 use wynd_core::net;
 use wynd_core::paths;
-use wynd_core::types::NfsEvent;
 
 use crate::app::GuiApp;
 use crate::icons::{self, Icon};
@@ -496,7 +495,7 @@ impl GuiApp {
     fn log_card(&mut self, ui: &mut Ui, p: &Pal) {
         let mut clear = false;
         let mut export = false;
-        let has_logs = !self.logs.is_empty();
+        let has_logs = !self.access.is_empty();
         // The card owns every pixel the page has left: derive the terminal height
         // from the page bottom instead of guessing at nested available heights.
         let page_bottom = ui.max_rect().bottom();
@@ -547,7 +546,7 @@ impl GuiApp {
                         .rect_filled(rect, Rounding::same(R_CTL), TERM_BG);
 
                     let inner = rect.shrink2(Vec2::new(12.0, 10.0));
-                    let n = self.logs.len();
+                    let n = self.access.len();
                     if n == 0 {
                         // No placeholder: an idle terminal is simply empty.
                         return;
@@ -560,22 +559,24 @@ impl GuiApp {
                     );
                     child.set_clip_rect(inner);
                     child.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                    terminal_scroll_style(&mut child);
 
                     let rows_fit = ((inner.height() / TERM_ROW).floor() as usize).max(1);
                     if n <= rows_fit {
-                        // Newest rows append below; the list grows from the top.
-                        for ev in &self.logs {
-                            log_row(&mut child, ev);
+                        for row in &self.access {
+                            access_row(&mut child, row);
                         }
                     } else {
                         let view_h = rows_fit as f32 * TERM_ROW;
-                        // No stick_to_bottom: start at the top of the history.
+                        // Newest access is first, so the default top offset
+                        // always shows live updates without scrolling.
                         egui::ScrollArea::vertical()
+                            .id_salt("access_log")
                             .max_height(view_h)
                             .auto_shrink([false, false])
                             .show_rows(&mut child, TERM_ROW, n, |ui, range| {
                                 for i in range {
-                                    log_row(ui, &self.logs[i]);
+                                    access_row(ui, &self.access[i]);
                                 }
                             });
                     }
@@ -583,7 +584,7 @@ impl GuiApp {
         });
         if clear {
             let _ = self.call(&wynd_core::ipc::Request::LogsClear);
-            self.logs.clear();
+            self.access.clear();
             self.logs_buf.lock().unwrap().clear();
             self.toast("日志已清空");
         }
@@ -594,7 +595,10 @@ impl GuiApp {
                 chrono::Local::now().format("%Y%m%d-%H%M%S")
             ));
             match std::fs::copy(&src, &dst) {
-                Ok(_) => self.toast(format!("日志已导出：{}", dst.display())),
+                Ok(_) => {
+                    prune_exported_logs(&paths::logs_dir(), 10);
+                    self.toast(format!("日志已导出：{}", dst.display()));
+                }
                 Err(e) => self.error = Some(format!("导出日志失败：{}", e)),
             }
         }
@@ -606,25 +610,32 @@ fn label(ui: &mut Ui, p: &Pal, text: &str) {
     ui.add_space(7.0);
 }
 
-/// One audit line: time, level, client, op, result — coloured like a terminal.
-fn log_row(ui: &mut Ui, ev: &NfsEvent) {
-    let ts = chrono::DateTime::from_timestamp_millis(ev.ts)
-        .map(|d| d.format("%H:%M:%S").to_string())
-        .unwrap_or_else(|| ev.ts.to_string());
-    let denied = ev.result.starts_with("denied");
-    let (level, lcolor) = if denied && ev.op.contains("write") {
-        ("WARN", TERM_WARN)
-    } else if denied {
-        ("ERROR", TERM_ERR)
-    } else {
-        ("INFO", TERM_INFO)
-    };
-    let extra = ev
-        .chmod
-        .as_ref()
-        .map(|c| format!("  mode=0o{:o}", c.nfs_mode))
-        .unwrap_or_default();
+/// Dark terminal scrollbar: solid track + muted handle, independent of the
+/// light/dark application theme (the terminal surface is always dark).
+fn terminal_scroll_style(ui: &mut Ui) {
+    let style = ui.style_mut();
+    style.visuals.extreme_bg_color = TERM_SCROLL_TRACK;
+    style.visuals.widgets.inactive.fg_stroke.color = TERM_SCROLL_HANDLE;
+    style.visuals.widgets.inactive.bg_fill = TERM_SCROLL_HANDLE;
+    style.visuals.widgets.hovered.fg_stroke.color = TERM_SCROLL_HANDLE_HOVER;
+    style.visuals.widgets.hovered.bg_fill = TERM_SCROLL_HANDLE_HOVER;
+    style.visuals.widgets.active.fg_stroke.color = TERM_SCROLL_HANDLE_ACTIVE;
+    style.visuals.widgets.active.bg_fill = TERM_SCROLL_HANDLE_ACTIVE;
+    style.visuals.widgets.inactive.rounding = Rounding::same(3.0);
+    style.visuals.widgets.hovered.rounding = Rounding::same(3.0);
+    style.visuals.widgets.active.rounding = Rounding::same(3.0);
+    style.spacing.scroll.floating = false;
+    style.spacing.scroll.foreground_color = true;
+    style.spacing.scroll.bar_width = 8.0;
+    style.spacing.scroll.bar_inner_margin = 2.0;
+    style.spacing.scroll.bar_outer_margin = 4.0;
+}
 
+/// One client row: last access time, client IP, visit count, denied count.
+fn access_row(ui: &mut Ui, row: &crate::app::ClientAccess) {
+    let ts = chrono::DateTime::from_timestamp_millis(row.last_ts)
+        .map(|d| d.format("%H:%M:%S").to_string())
+        .unwrap_or_else(|| row.last_ts.to_string());
     let mono = |s: String| RichText::new(s).font(FontId::new(TYPE_MONO, FontFamily::Monospace));
 
     ui.allocate_ui_with_layout(
@@ -633,24 +644,35 @@ fn log_row(ui: &mut Ui, ev: &NfsEvent) {
         |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             ui.label(mono(ts).color(TERM_TIME));
-            // Fixed-width level cell so the client column lines up for
-            // INFO / WARN / ERROR alike.
-            ui.allocate_ui_with_layout(
-                Vec2::new(50.0, TERM_ROW),
-                Layout::left_to_right(Align::Center),
-                |ui| {
-                    ui.label(mono(level.to_string()).color(lcolor));
-                },
-            );
-            ui.label(mono(ev.client_ip.clone()).color(CODE_BRIGHT));
-            ui.label(mono(ev.op.clone()).color(TERM_DIM));
-            ui.label(mono(format!("{}{}", ev.result, extra)).color(if denied {
-                TERM_ERR
-            } else {
-                TERM_OK
-            }));
+            ui.label(mono(row.ip.clone()).color(CODE_BRIGHT));
+            ui.label(mono(format!("{} 次访问", row.visits)).color(TERM_DIM));
+            if row.denied > 0 {
+                ui.label(mono(format!("拒绝 {} 次", row.denied)).color(TERM_ERR));
+            }
         },
     );
+}
+
+/// Keep only the newest `keep` GUI-exported audit copies in `dir`.
+fn prune_exported_logs(dir: &std::path::Path, keep: usize) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut files: Vec<std::path::PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("audit-export-") && n.ends_with(".log"))
+        })
+        .collect();
+    files.sort();
+    if files.len() > keep {
+        for old in &files[..files.len() - keep] {
+            let _ = std::fs::remove_file(old);
+        }
+    }
 }
 
 /// Syntax-coloured command: `sudo`/`&&` accent, `-o …` dim, IP highlighted.

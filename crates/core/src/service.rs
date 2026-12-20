@@ -258,11 +258,15 @@ pub fn ensure_running(explicit_port: Option<u16>, timeout: Duration) -> Result<u
     if let Some(parent) = log_path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    // Keep the spawn log bounded across many daemon restarts.
-    if let Ok(meta) = std::fs::metadata(&log_path) {
-        if meta.len() > 2 * 1024 * 1024 {
-            let _ = std::fs::rename(&log_path, log_path.with_extension("log.1"));
+    // Keep the spawn log bounded across many daemon restarts: numbered
+    // daemon.out.log.1/.2 backups, older slots removed automatically.
+    const SPAWN_LOG_MAX_BYTES: u64 = 2 * 1024 * 1024;
+    const SPAWN_LOG_KEEP: usize = 2;
+    match std::fs::metadata(&log_path) {
+        Ok(meta) if meta.len() > SPAWN_LOG_MAX_BYTES => {
+            let _ = crate::logrotate::rotate(&log_path, SPAWN_LOG_KEEP);
         }
+        _ => crate::logrotate::prune_rotated(&log_path, SPAWN_LOG_KEEP),
     }
     let log = std::fs::OpenOptions::new()
         .create(true)

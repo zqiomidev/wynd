@@ -686,7 +686,7 @@ impl GuiApp {
                 p,
                 "日志轮转",
                 Some("写入 data\\logs\\audit.log 时生效"),
-                true,
+                false,
                 170.0,
                 |ui| {
                     widgets::combo(ui, p, "rotate", 170.0, rotate_label(rotate), |ui| {
@@ -698,6 +698,28 @@ impl GuiApp {
             );
             if rotate != self.config.log_rotate {
                 self.config.log_rotate = rotate;
+                self.save_config();
+            }
+
+            let mut keep = self.config.log_keep_files;
+            let keep_label = format!("保留 {keep} 份");
+            widgets::row(
+                ui,
+                p,
+                "历史日志",
+                Some("audit.log.1、.2… 按份切片，超出自动清理"),
+                true,
+                140.0,
+                |ui| {
+                    widgets::combo(ui, p, "logkeep", 140.0, &keep_label, |ui| {
+                        for n in [3usize, 5, 7, 14] {
+                            ui.selectable_value(&mut keep, n, format!("保留 {n} 份"));
+                        }
+                    });
+                },
+            );
+            if keep != self.config.log_keep_files {
+                self.config.log_keep_files = keep;
                 self.save_config();
             }
         });

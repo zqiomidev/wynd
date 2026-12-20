@@ -19,7 +19,9 @@ loopback IPC 的薄客户端，行为一致。
 - **访问控制**：每个导出可设只读、IPv4 CIDR 白名单；拒绝访问写入审计日志。
 - **chmod 元数据**：客户端 `chmod` 以 NFS mode 持久化（sled / 防抖 JSON），重启后经 GETATTR 恢复；
   文件删除/覆盖时自动失效旧记录，不混入审计日志存储。
-- **审计日志**：记录时间、客户端 IP、导出路径、操作、结果；支持环形上限、轮转与实时流。
+- **审计日志**：记录时间、客户端 IP、导出路径、操作、结果；支持环形上限、按大小/按天轮转、
+  编号切片（`audit.log.1…N`）与历史份数自动清理；`daemon.out.log` 同样自动切片；支持实时流与导出。
+  GUI 操作页的「访问日志」按客户端 IP 汇总展示访问者，完整逐操作明细在审计日志中查看。
 - **双入口同源**：GUI（eframe/egui）与 CLI（`--json` + 标准退出码）通过 loopback IPC 管理同一个 daemon。
 - **免安装便携**：解压即用、删目录即卸载；支持开机自启（HKCU Run）与系统托盘。
 - **协议可扩展**：`NfsProtocolBackend` trait + `ProtocolFactory`，新增 NFS 版本不改 CLI/GUI。

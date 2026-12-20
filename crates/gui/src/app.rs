@@ -10,11 +10,24 @@ use wynd_core::ipc::{self, Request, Response as IpcResponse};
 use wynd_core::metadata::MetaStats;
 use wynd_core::net;
 use wynd_core::service;
-use wynd_core::types::{ExportItem, NfsEvent};
+use wynd_core::types::ExportItem;
 
 use crate::theme::*;
 use crate::widgets;
 use crate::worker::{self, PollState};
+
+/// One row of the GUI access panel: who accessed, when, and how often.
+/// Detailed per-operation events stay in the audit log / `logs stream`.
+#[derive(Clone, Debug)]
+pub(crate) struct ClientAccess {
+    pub ip: String,
+    pub last_ts: i64,
+    pub visits: u64,
+    pub denied: u64,
+}
+
+/// Upper bound on distinct client rows kept in the GUI access panel.
+pub(crate) const ACCESS_CLIENT_CAP: usize = 200;
 
 /// Environment hooks used by the unattended screenshot check.
 pub const ENV_PAGE: &str = "WYND_GUI_PAGE";
@@ -106,7 +119,7 @@ pub struct GuiApp {
     /// window right after a local save (a poll may carry the pre-save value).
     pub(crate) last_local_save: Option<Instant>,
 
-    pub(crate) logs: Vec<NfsEvent>,
+    pub(crate) access: Vec<ClientAccess>,
     pub(crate) logs_buf: worker::LogBuffer,
     pub(crate) meta_stats: Option<MetaStats>,
     /// Metadata usage is fetched once per session/page entry, not polled.
@@ -203,7 +216,7 @@ impl GuiApp {
             exports: vec![],
             config,
             last_local_save: None,
-            logs: Vec::new(),
+            access: Vec::new(),
             logs_buf,
             meta_stats: None,
             meta_loaded: false,
@@ -322,15 +335,31 @@ impl GuiApp {
         if buf.is_empty() {
             return;
         }
-        // Keep a bounded ring (never auto-cleared except by trimming the
-        // oldest rows) so a long-running session cannot grow memory without
-        // bound. The daemon keeps the full audit log on disk.
+        // Fold events into one row per client IP: clients doing bulk I/O
+        // produce many write/read events, but the panel only answers "who
+        // accessed". Full per-op detail stays in the audit log / CLI stream.
         for ev in buf.drain(..) {
-            self.logs.push(ev);
+            let denied = ev.result.starts_with("denied");
+            if let Some(row) = self.access.iter_mut().find(|r| r.ip == ev.client_ip) {
+                row.last_ts = row.last_ts.max(ev.ts);
+                row.visits += 1;
+                if denied {
+                    row.denied += 1;
+                }
+            } else {
+                self.access.push(ClientAccess {
+                    ip: ev.client_ip,
+                    last_ts: ev.ts,
+                    visits: 1,
+                    denied: u64::from(denied),
+                });
+            }
         }
-        if self.logs.len() > worker::LOG_BUFFER_CAP {
-            let drop_n = self.logs.len() - worker::LOG_BUFFER_CAP;
-            self.logs.drain(0..drop_n);
+        // Newest access first, so live updates stay visible at the top.
+        self.access
+            .sort_by(|a, b| b.last_ts.cmp(&a.last_ts).then_with(|| a.ip.cmp(&b.ip)));
+        if self.access.len() > ACCESS_CLIENT_CAP {
+            self.access.truncate(ACCESS_CLIENT_CAP);
         }
     }
 

@@ -18,7 +18,7 @@ crates/
 │   ├── exports.rs      导出表校验与原子更新
 │   ├── bus.rs          事件总线（NfsEvent 分发）
 │   ├── metadata.rs     chmod 元数据（sled / 防抖 JSON 双后端）
-│   ├── audit.rs        审计日志（环形上限 + 轮转 + 运行时重配置）
+│   ├── audit.rs        审计日志（环形上限 + 编号切片轮转 + 历史份数清理 + 运行时重配置）
 │   ├── ipc.rs          IPC 消息契约 + TCP loopback 传输
 │   ├── service.rs      daemon 进程生命周期（探测/拉起/停止/自启）
 │   ├── net.rs / mount.rs / config.rs / paths.rs ...
@@ -99,8 +99,8 @@ EventBus ──► audit.rs        审计缓冲 + 落盘（按级别过滤）
    │
    ├──► metadata/           chmod 元数据持久化（过滤重复、失效检测）
    │
-   └──► IPC Subscribe ──► GUI 日志面板（有界环形缓冲 2000 条）
-                      └──► CLI logs stream
+   └──► IPC Subscribe ──► GUI 访问面板（按客户端 IP 汇总，上限 200 个来源）
+                      └──► CLI logs stream（完整逐事件流）
 ```
 
 配置/导出变更：`GUI 表单` / `CLI 子命令` → IPC 请求 → daemon 更新 core 状态并广播 →

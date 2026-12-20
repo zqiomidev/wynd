@@ -9,6 +9,7 @@ pub mod config;
 pub mod error;
 pub mod exports;
 pub mod ipc;
+pub mod logrotate;
 pub mod meta;
 pub mod metadata;
 pub mod mount;

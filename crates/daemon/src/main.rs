@@ -108,6 +108,7 @@ impl AppState {
                 _ => 0,
             },
             config.log_rotate == LogRotate::Daily,
+            config.log_keep_files,
         )?;
 
         Ok(Self {
@@ -237,6 +238,7 @@ impl AppState {
                 0
             },
             config.log_rotate == LogRotate::Daily,
+            config.log_keep_files,
         );
     }
 
@@ -507,6 +509,9 @@ fn sanitize_config(c: &mut AppConfig) -> std::result::Result<(), ServiceError> {
             "NFS 监听端口不能与 IPC 端口相同".into(),
         ));
     }
+    c.log_max_lines = c.log_max_lines.max(1);
+    c.log_max_bytes = c.log_max_bytes.max(64 * 1024);
+    c.log_keep_files = c.log_keep_files.clamp(1, 100);
     wynd_core::mount::validate_mount_args(&c.mount_point, &c.mount_options)
         .map_err(ServiceError::InvalidConfig)?;
     let mut seen = std::collections::HashSet::new();

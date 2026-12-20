@@ -63,6 +63,23 @@ fn app_window() -> Option<isize> {
     })
 }
 
+/// Hide the app window from the tray callback.
+///
+/// Like [`wake_app_window`], this is done synchronously with Win32: the tray
+/// menu callback runs inside the Win32 menu message loop, and relying solely
+/// on a queued egui `Visible(false)` command left the window visible whenever
+/// the UI loop was not ticking.
+#[cfg(windows)]
+fn hide_app_window(hwnd: Option<isize>) {
+    let Some(hwnd) = hwnd else { return };
+    extern "system" {
+        fn ShowWindow(hwnd: isize, cmd: i32) -> i32;
+    }
+    unsafe {
+        ShowWindow(hwnd, 0); // SW_HIDE
+    }
+}
+
 /// Show / restore / foreground the app window from the tray callback.
 #[cfg(windows)]
 fn wake_app_window(hwnd: Option<isize>) {
@@ -149,7 +166,9 @@ impl Tray {
             if let Some(action) = action {
                 // Only "show" and "quit" bring the window forward — hiding it
                 // must not flash it back on screen.
-                if action != TrayEvent::Hide {
+                if action == TrayEvent::Hide {
+                    hide_app_window(hwnd);
+                } else {
                     wake_app_window(hwnd);
                 }
                 let _ = menu_tx.send(action);
