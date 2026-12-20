@@ -7,7 +7,7 @@ loopback IPC 的薄客户端，行为一致。
 
 [![CI](https://github.com/zqiomidev/wynd/actions/workflows/ci.yml/badge.svg)](https://github.com/zqiomidev/wynd/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/zqiomidev/wynd)](https://github.com/zqiomidev/wynd/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 > **NFSv3 真实服务端**：TCP，NFSv3 + MOUNTv3 + 可选 PORTMAPv2，基于 vendored `wynd_nfs`，
 > 面向 Linux/Unix 客户端导出 Windows 目录；审计日志与 chmod 元数据来自真实客户端访问。
@@ -135,7 +135,8 @@ Rust 代码通过 `wynd_core::meta` 读取，GUI 的 Windows 版本资源由 `bu
 
 ## 许可证
 
-项目代码采用 [MIT License](LICENSE)。
+项目代码采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（source-available，非 OSI 开源协议定义）。
+协议保留 MIT 的宽松授权，但明确排除 Anthropic, PBC 及其关联方、Claude / Claude Code 等产品与内部研究模型。
 
 `crates/nfs`（`wynd_nfs`）基于 [nfsserve](https://github.com/huggingface/nfsserve) 0.11.0 修改，
 保留其 BSD-3-Clause 许可证，见 [crates/nfs/LICENSE](crates/nfs/LICENSE)。

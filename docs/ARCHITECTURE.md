@@ -128,8 +128,8 @@ exe 目录名为 `bin` 则取父目录 > exe 目录本身），**不依赖进程
 
 ## 9. 构建、CI 与发布
 
-- **元数据单一来源**：根 `Cargo.toml` 的 `[workspace.package]`（version / authors / license /
-  description / repository / homepage）与 `[workspace.metadata.project].name`。各 crate 用
+- **元数据单一来源**：根 `Cargo.toml` 的 `[workspace.package]`（version / authors / license-file /
+  description / repository / homepage）与 `[workspace.metadata.project]`（name / license-id）。各 crate 用
   `workspace = true` 继承；Rust 运行时从 `wynd_core::meta` 读取；GUI Windows 资源由 `build.rs`
   动态生成（不再维护静态 `.rc` 版本号/名称）；`scripts/build.ps1` 与 CI/Release 通过
   `cargo metadata` 解析包名、版本、描述与二进制名。
@@ -141,4 +141,5 @@ exe 目录名为 `bin` 则取父目录 > exe 目录本身），**不依赖进程
   test，再执行 `scripts/build.ps1 -Package -SkipChecks` 并上传构建产物。
 - **Release**（`.github/workflows/release.yml`）：推送 `v*` tag 触发，校验 tag 与 Cargo 版本一致，
   打包后通过 `gh release create` 发布 zip 与 sha256。
-- **许可证**：项目根 MIT；`crates/nfs` 保留 vendored nfsserve 的 BSD-3-Clause。
+- **许可证**：项目根采用 MITNC-1.0（MIT + NO CLAUDE，source-available，见根 `LICENSE`）；
+  `crates/nfs` 保留 vendored nfsserve 的 BSD-3-Clause。

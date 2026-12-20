@@ -14,6 +14,8 @@ fn main() {
     let name = metadata_value(&text, "name")
         .expect("[workspace.metadata.project].name missing from root Cargo.toml");
     println!("cargo:rustc-env=WYND_PROJECT_NAME={name}");
+    let license_id = metadata_value(&text, "license-id").unwrap_or_else(|| "MITNC-1.0".into());
+    println!("cargo:rustc-env=WYND_LICENSE_ID={license_id}");
 }
 
 fn metadata_value(text: &str, key: &str) -> Option<String> {

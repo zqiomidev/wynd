@@ -11,8 +11,9 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DESCRIPTION: &str = env!("CARGO_PKG_DESCRIPTION");
 /// Authors string (`[workspace.package].authors`).
 pub const AUTHORS: &str = env!("CARGO_PKG_AUTHORS");
-/// License identifier (`[workspace.package].license`).
-pub const LICENSE: &str = env!("CARGO_PKG_LICENSE");
+/// License identifier (`[workspace.metadata.project].license-id`); the full
+/// terms live in the repository root `LICENSE` (`license-file` in Cargo.toml).
+pub const LICENSE: &str = env!("WYND_LICENSE_ID");
 /// Repository URL (`[workspace.package].repository`).
 pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 /// Issue tracker URL derived from [`REPOSITORY`].
