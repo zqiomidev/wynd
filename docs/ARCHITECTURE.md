@@ -140,6 +140,7 @@ exe 目录名为 `bin` 则取父目录 > exe 目录本身），**不依赖进程
 - **CI**（`.github/workflows/ci.yml`）：push / PR 在 `windows-latest` 上运行 cargo fmt、clippy、
   test，再执行 `scripts/build.ps1 -Package -SkipChecks` 并上传构建产物。
 - **Release**（`.github/workflows/release.yml`）：推送 `v*` tag 触发，校验 tag 与 Cargo 版本一致，
-  打包后通过 `gh release create` 发布 zip 与 sha256。
+  从 `CHANGELOG.md` 提取对应版本章节生成 Release 说明，打包后通过 `gh release create` 发布 zip 与 sha256
+  （已存在 Release 时覆盖上传资产并同步更新说明）。
 - **许可证**：项目根采用 MITNC-1.0（MIT + NO CLAUDE，source-available，见根 `LICENSE`）；
   `crates/nfs` 保留 vendored nfsserve 的 BSD-3-Clause。

@@ -47,6 +47,7 @@ cargo build --release --workspace   # 或 .\scripts\build.ps1 -Package 一键打
 
 ## 文档
 
+- [CHANGELOG.md](CHANGELOG.md) — 版本变更记录（Keep a Changelog 格式）
 - [USAGE.md](docs/USAGE.md) — 目录布局、启动、客户端挂载、WSL2、防火墙与日志
 - [BUILDING.md](docs/BUILDING.md) — 构建、门禁、打包/部署脚本与元数据单一来源
 - [CLI.md](docs/CLI.md) — 命令行参考、退出码与环境变量

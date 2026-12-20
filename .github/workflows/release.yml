@@ -37,6 +37,38 @@ jobs:
         shell: pwsh
         run: ./scripts/build.ps1 -Package
 
+      - name: Extract release notes from CHANGELOG
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $changelog = 'CHANGELOG.md'
+          if (-not (Test-Path $changelog)) {
+            throw "Missing $changelog"
+          }
+          $lines = Get-Content -Path $changelog -Encoding UTF8
+          $start = -1
+          $pattern = '^## \[' + [regex]::Escape($version) + '\]'
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match $pattern) { $start = $i; break }
+          }
+          if ($start -lt 0) {
+            throw "CHANGELOG.md has no section for version $version"
+          }
+          $body = New-Object System.Collections.Generic.List[string]
+          for ($i = $start + 1; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^## ') { break }
+            $body.Add($lines[$i])
+          }
+          $text = ($body -join "`n").Trim()
+          if ([string]::IsNullOrWhiteSpace($text)) {
+            throw "CHANGELOG.md section for $version is empty"
+          }
+          $repo = $env:GITHUB_REPOSITORY
+          $footer = "`n---`n**Full Changelog**: https://github.com/$repo/blob/main/CHANGELOG.md"
+          $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          [System.IO.File]::WriteAllText($notesPath, $text + $footer + "`n", [System.Text.UTF8Encoding]::new($false))
+          Write-Host "Extracted release notes for $version to $notesPath"
+
       - name: Publish GitHub release
         shell: pwsh
         env:
@@ -49,11 +81,13 @@ jobs:
           $version = $pkg.version
           $zip = "dist/$name-$version.zip"
           $sha = "$zip.sha256"
+          $notes = Join-Path $env:RUNNER_TEMP 'release-notes.md'
           gh release view "$env:GITHUB_REF_NAME" *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload "$env:GITHUB_REF_NAME" $zip $sha --clobber
+            gh release edit "$env:GITHUB_REF_NAME" --notes-file "$notes"
           } else {
             gh release create "$env:GITHUB_REF_NAME" $zip $sha `
               --title "$name v$version" `
-              --generate-notes
+              --notes-file "$notes"
           }
